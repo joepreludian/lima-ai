@@ -1,5 +1,10 @@
+import io
+
+import pytest
+from prompt_toolkit.data_structures import Size
 from prompt_toolkit.input import create_pipe_input
 from prompt_toolkit.output import DummyOutput
+from prompt_toolkit.output.vt100 import Vt100_Output
 
 from lima_ai import menu
 from lima_ai.claude_config import HookChoice
@@ -24,14 +29,25 @@ def run_menu(keys: str, rows=ROWS):
         return menu.choose_vm(rows, input=pipe, output=DummyOutput())
 
 
-def test_choices_put_running_vms_first_in_aligned_columns():
+def test_choices_put_running_vms_first_in_aligned_columns_with_the_project_by_its_last_folder():
     titles = [c.title for c in menu.choices(ROWS)]
     assert titles == [
-        "preludian/myapp  feat-a",
-        "preludian/myapp  feat-b",
-        "preludian/site   adjustments",
-        "acme/shop        redesign",
+        "myapp  feat-a",
+        "myapp  feat-b",
+        "site   adjustments",
+        "shop   redesign",
     ]
+
+
+def test_choices_are_ordered_by_the_name_shown_not_by_the_folder_above_it():
+    rows = [VmRow("acme/zebra", "w", "Running"), VmRow("zoo/alpha", "w", "Running")]
+    assert [c.title for c in menu.choices(rows)] == ["alpha  w", "zebra  w"]
+    assert [c.title for c in menu.destroy_choices(rows)] == ["alpha  w  Running", "zebra  w  Running"]
+
+
+def test_a_choice_still_answers_with_the_whole_project_path():
+    assert menu.choices(ROWS)[0].value == ("preludian/myapp", "feat-a")
+    assert menu.destroy_choices(ROWS)[0].value == ("preludian/myapp", "feat-a")
 
 
 def test_choices_disable_every_status_but_running():
@@ -57,6 +73,24 @@ def test_ctrl_c_cancels(capsys):
     assert "Lima-ai" in capsys.readouterr().out
 
 
+DIM = "\x1b[0;2m"  # how prompt_toolkit switches to dim text: reset, then SGR 2
+
+
+@pytest.mark.parametrize(
+    ("running", "dimmed"),
+    [(True, "- shop   redesign (Stopped)"), (False, "- myapp  feat-a (Running)")],
+)
+def test_the_menu_dims_the_vms_that_cannot_be_picked_and_only_those(running, dimmed):
+    rows = [VmRow("preludian/myapp", "feat-a", "Running"), VmRow("acme/shop", "redesign", "Stopped")]
+    drawn = io.StringIO()
+    terminal = Vt100_Output(drawn, lambda: Size(rows=24, columns=80), term="xterm-256color")
+    with create_pipe_input() as pipe:
+        pipe.send_text(ENTER)
+        menu.choose_vm(rows, running=running, input=pipe, output=terminal)
+    assert DIM + dimmed in drawn.getvalue()
+    assert drawn.getvalue().count(DIM) == 1
+
+
 def run_checklist(keys: str, rows=ROWS):
     with create_pipe_input() as pipe:
         pipe.send_text(keys)
@@ -66,10 +100,10 @@ def run_checklist(keys: str, rows=ROWS):
 def test_destroy_choices_show_status_in_a_third_aligned_column():
     titles = [c.title for c in menu.destroy_choices(ROWS)]
     assert titles == [
-        "preludian/myapp  feat-a       Running",
-        "preludian/myapp  feat-b       Running",
-        "preludian/site   adjustments  Running",
-        "acme/shop        redesign     Stopped",
+        "myapp  feat-a       Running",
+        "myapp  feat-b       Running",
+        "site   adjustments  Running",
+        "shop   redesign     Stopped",
     ]
 
 
@@ -144,7 +178,7 @@ def test_hook_checklist_ctrl_c_cancels():
 
 def test_choices_for_stopped_vms_put_them_first_and_disable_the_running_ones():
     picks = menu.choices(ROWS, running=False)
-    assert picks[0].title == "acme/shop        redesign"
+    assert picks[0].title == "shop   redesign"
     assert [c.disabled for c in picks] == [None, "Running", "Running", "Running"]
 
 

@@ -6,6 +6,7 @@ import signal
 import tempfile
 from pathlib import Path
 
+import click
 import pytest
 
 from lima_ai import instance, menu, wizard
@@ -747,8 +748,9 @@ def test_shell_without_arguments_prints_the_list_when_stdin_is_not_a_terminal(en
     result = env.invoke(["shell"], interactive=False)
     assert result.exit_code == 1
     assert "several workspace VMs are running:" in result.output
-    assert result.output.splitlines()[1].split()[:5] == ["PROJECT", "WORKSPACE", "STATUS", "BRANCH", "FQDN"]
-    assert "preludian/myapp" in result.output and "other/thing" in result.output
+    assert result.output.splitlines()[1].split() == ["PROJECT", "WORKSPACE", "STATUS", "BRANCH", "FOLDER", "FQDN"]
+    rows = [line.split() for line in result.output.splitlines()[2:4]]  # the branch in between is two words here
+    assert [(row[0], row[1], row[-2]) for row in rows] == [("myapp", "feat-a", "preludian"), ("thing", "b", "other")]
     assert "open one with: lima-ai shell PROJECT WORKSPACE" in result.output
     assert not env.runner.find("limactl shell --workdir")
 
@@ -820,15 +822,43 @@ def three_vms(env):
     )
 
 
-def test_list_shows_project_workspace_status_branch_and_fqdn(env):
+def test_list_shows_the_project_by_its_last_folder_and_the_folders_above_it_in_their_own_column(env):
     three_vms(env)
     result = env.invoke(["list"])
     assert result.exit_code == 0, result.output
     lines = result.output.splitlines()
-    assert lines[0].split() == ["PROJECT", "WORKSPACE", "STATUS", "BRANCH", "FQDN"]
-    assert lines[1].split() == ["preludian/myapp", "feat-a", "Running", "feat-a-work", f"lima-{INSTANCE}.local"]
-    assert lines[2].split() == ["?", "other-thing-b", "Stopped", "-", "lima-dev-other-thing-b.local"]
+    assert lines[0].split() == ["PROJECT", "WORKSPACE", "STATUS", "BRANCH", "FOLDER", "FQDN"]
+    assert lines[1].split() == ["myapp", "feat-a", "Running", "feat-a-work", "preludian", f"lima-{INSTANCE}.local"]
+    assert lines[2].split() == ["?", "other-thing-b", "Stopped", "-", "-", "lima-dev-other-thing-b.local"]
     assert len(lines) == 3
+
+
+@pytest.mark.parametrize(
+    ("project", "name", "folder"),
+    [("myapp", "myapp", "-"), ("clients/acme/myapp", "myapp", "clients/acme")],
+)
+def test_list_folder_is_everything_above_the_project(env, project, name, folder):
+    three_vms(env)
+    write_record(INSTANCE, project, "myapp", "feat-a")
+    row = env.invoke(["list"]).output.splitlines()[1].split()
+    assert (row[0], row[4]) == (name, folder)
+
+
+BOLD, DIM, RESET = "\x1b[1m", "\x1b[2m", "\x1b[0m"
+
+
+def test_list_in_a_terminal_bolds_project_and_workspace_and_dims_a_vm_that_is_not_running(env):
+    three_vms(env)
+    plain = env.invoke(["list"]).output
+    styled = env.invoke(["list"], color=True).output
+    assert "\x1b" not in plain  # a pipe gets text only
+    assert click.unstyle(styled) == plain  # the columns stay aligned under the styling
+    header, running, stopped = styled.splitlines()
+    assert "\x1b" not in header
+    assert running.startswith(f"{BOLD}myapp{RESET}")
+    assert f"{BOLD}feat-a{RESET}" in running
+    assert running.count(BOLD) == 2 and DIM not in running
+    assert stopped.startswith(DIM) and stopped.endswith(RESET) and BOLD not in stopped
 
 
 def test_list_reads_records_written_before_the_workspace_rename(env):
@@ -837,7 +867,7 @@ def test_list_reads_records_written_before_the_workspace_rename(env):
         json.dumps({"project": "preludian/myapp", "slug": "myapp", "feat": "feat-a"})
     )
     result = env.invoke(["list"])
-    assert result.output.splitlines()[1].split()[:2] == ["preludian/myapp", "feat-a"]
+    assert result.output.splitlines()[1].split()[:2] == ["myapp", "feat-a"]
 
 
 def test_list_does_not_shell_into_stopped_vms(env):
@@ -1041,7 +1071,7 @@ def test_destroy_without_arguments_needs_a_terminal(env):
     result = env.invoke(["destroy"], interactive=False)
     assert result.exit_code == 1
     assert "error [destroy]: destroy needs PROJECT WORKSPACE when stdin is not a terminal" in result.output
-    assert result.output.splitlines()[1].split()[:5] == ["PROJECT", "WORKSPACE", "STATUS", "BRANCH", "FQDN"]
+    assert result.output.splitlines()[1].split() == ["PROJECT", "WORKSPACE", "STATUS", "BRANCH", "FOLDER", "FQDN"]
     assert not env.runner.find("limactl delete")
 
 

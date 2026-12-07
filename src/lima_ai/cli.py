@@ -358,7 +358,7 @@ def destroy(app: App, project: str | None, workspace: str | None, yes: bool, for
 @cli.command("list")
 @pass_app
 def list_command(app: App) -> None:
-    """List workspace VMs with their project, status, branch and FQDN."""
+    """List workspace VMs with their project, workspace, status, branch, folder and FQDN."""
     app.require("limactl")
     instance.list_vms(app.runner)
 

@@ -7,11 +7,12 @@ from dataclasses import dataclass
 import click
 
 from lima_ai.claude_config import HookChoice, display_command
+from lima_ai.naming import split_project
 
 
 @dataclass(frozen=True)
 class VmRow:
-    project: str
+    project: str  # path relative to developer_dir: what a choice answers with
     workspace: str
     status: str
 
@@ -19,10 +20,15 @@ class VmRow:
     def running(self) -> bool:
         return self.status == "Running"
 
+    @property
+    def name(self) -> str:
+        """The project's own folder: what the menus show, as `list` does."""
+        return split_project(self.project)[0]
+
 
 def ordered(rows: list[VmRow], running: bool = True) -> list[VmRow]:
-    """Running VMs first (or last, with running=False), each group by project then workspace."""
-    return sorted(rows, key=lambda row: (row.running != running, row.project, row.workspace))
+    """Running VMs first (or last, with running=False), each group by the name shown, then workspace."""
+    return sorted(rows, key=lambda row: (row.running != running, row.name, row.workspace, row.project))
 
 
 def choices(rows: list[VmRow], running: bool = True):
@@ -33,10 +39,10 @@ def choices(rows: list[VmRow], running: bool = True):
     from questionary import Choice
 
     rows = ordered(rows, running)
-    width = max(len(row.project) for row in rows)
+    width = max(len(row.name) for row in rows)
     return [
         Choice(
-            f"{row.project.ljust(width)}  {row.workspace}",
+            f"{row.name.ljust(width)}  {row.workspace}",
             value=(row.project, row.workspace),
             disabled=None if row.running == running else row.status,
         )
@@ -49,11 +55,11 @@ def destroy_choices(rows: list[VmRow]):
     from questionary import Choice
 
     rows = ordered(rows)
-    project_width = max(len(row.project) for row in rows)
+    name_width = max(len(row.name) for row in rows)
     workspace_width = max(len(row.workspace) for row in rows)
     return [
         Choice(
-            f"{row.project.ljust(project_width)}  {row.workspace.ljust(workspace_width)}  {row.status}",
+            f"{row.name.ljust(name_width)}  {row.workspace.ljust(workspace_width)}  {row.status}",
             value=(row.project, row.workspace),
         )
         for row in rows
@@ -61,12 +67,20 @@ def destroy_choices(rows: list[VmRow]):
 
 
 def choose_vm(rows: list[VmRow], running: bool = True, **prompt_kwargs) -> tuple[str, str] | None:
-    """Ask which VM to act on; None when the user cancels. prompt_kwargs reach questionary.select (tests)."""
+    """Ask which VM to act on; None when the user cancels. prompt_kwargs reach questionary.select (tests).
+
+    The VMs that cannot be picked are dimmed, as `list` dims a VM that is not running; questionary's
+    own style marks them with `-` and their status only.
+    """
     import questionary
 
     click.secho("Lima-ai", bold=True)
+    dim_unpickable = questionary.Style([("disabled", "dim")])
     try:
-        return questionary.select("Select your VM", choices(rows, running), pointer=">", **prompt_kwargs).unsafe_ask()
+        prompt = questionary.select(
+            "Select your VM", choices(rows, running), pointer=">", style=dim_unpickable, **prompt_kwargs
+        )
+        return prompt.unsafe_ask()
     except KeyboardInterrupt:
         return None
 

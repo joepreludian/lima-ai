@@ -1,6 +1,6 @@
 import json
 import shlex
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
@@ -15,7 +15,7 @@ from lima_ai.errors import LimaAiError
 from lima_ai.forward import PortForward, ending_on_signals, port_in_use, ssh_argv
 from lima_ai.gitconfig import find_private_keys, push_git_config
 from lima_ai.limactl import Instance, Limactl, gib
-from lima_ai.naming import BASE_INSTANCE, project_dir, resolve
+from lima_ai.naming import BASE_INSTANCE, project_dir, resolve, split_project
 from lima_ai.render import GUEST_BACKUPS, guest_script, render_env, render_instance_file, rsync_excludes
 from lima_ai.runner import Runner
 from lima_ai.sync import progress_flags, project_argv
@@ -571,17 +571,35 @@ def workspace_vms(lima: Limactl) -> list[tuple[Instance, dict | None]]:
     ]
 
 
-def table_lines(table: list[list[str]]) -> list[str]:
-    """Rows rendered as aligned columns, two spaces apart."""
+def table_lines(table: list[list[str]], style: Callable[[int, int, str], str] | None = None) -> list[str]:
+    """Rows rendered as aligned columns, two spaces apart.
+
+    `style(row, column, text)` may colour a cell; the padding stays outside it, so the columns
+    are as wide as the plain text needs.
+    """
     widths = [max(len(row[i]) for row in table) for i in range(len(table[0]))]
-    return ["  ".join(cell.ljust(width) for cell, width in zip(row, widths, strict=True)).rstrip() for row in table]
+    lines = []
+    for r, row in enumerate(table):
+        cells = [
+            (style(r, c, cell) if style else cell) + " " * (width - len(cell))
+            for c, (cell, width) in enumerate(zip(row, widths, strict=True))
+        ]
+        lines.append("  ".join(cells).rstrip())
+    return lines
+
+
+LIST_HEADER = ["PROJECT", "WORKSPACE", "STATUS", "BRANCH", "FOLDER", "FQDN"]
 
 
 def list_lines(lima: Limactl) -> list[str]:
-    """The `list` table (header first); empty when there are no workspace VMs. Asks running VMs for their branch."""
-    rows = []
+    """The `list` table (header first); empty when there are no workspace VMs. Asks running VMs for their branch.
+
+    PROJECT is the project's own folder and FOLDER what is above it. The names of a running VM
+    are bold and a VM that is not running is dimmed; click.echo drops both outside a terminal.
+    """
+    rows, running = [], []
     for instance, info in workspace_vms(lima):
-        project = info["project"] if info else "?"
+        project, folder = split_project(info["project"]) if info else ("?", "-")
         workspace = info["workspace"] if info else instance.name.removeprefix("dev-")
         branch = "-"
         if instance.running and info:
@@ -589,10 +607,19 @@ def list_lines(lima: Limactl) -> list[str]:
             position = _git_position(partial(lima.shell, instance.name), workdir)
             if position:
                 branch = position[0]
-        rows.append([project, workspace, instance.status, branch, f"lima-{instance.name}.local"])
+        rows.append([project, workspace, instance.status, branch, folder, f"lima-{instance.name}.local"])
+        running.append(instance.running)
     if not rows:
         return []
-    return table_lines([["PROJECT", "WORKSPACE", "STATUS", "BRANCH", "FQDN"], *rows])
+
+    def style(row: int, column: int, text: str) -> str:
+        if row == 0:
+            return text
+        if not running[row - 1]:
+            return click.style(text, dim=True)
+        return click.style(text, bold=True) if column < 2 else text
+
+    return table_lines([LIST_HEADER, *rows], style)
 
 
 def list_vms(runner: Runner) -> None:

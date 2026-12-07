@@ -25,6 +25,7 @@ classifiers = [
 dependencies = [
     "click>=8.1",
     "jinja2>=3.1",
+    "prompt-toolkit>=3.0.52",  # the menu's dim text; questionary brings prompt-toolkit, but allows older ones
     "questionary>=2.1",
 ]
 

@@ -44,9 +44,10 @@ class Env:
         self.runner.on("rsync --version", "openrsync: protocol version 29\n")
         self.runner.on("rev-parse --verify --quiet refs/heads/", returncode=1)
 
-    def invoke(self, args: list[str], input: str | None = None, interactive: bool = False):
+    def invoke(self, args: list[str], input: str | None = None, interactive: bool = False, color: bool = False):
+        """color=True keeps the escape codes click sends to a terminal and strips from a pipe."""
         app = App(runner=self.runner, config=self.cfg, home=self.home, interactive=interactive)
-        return CliRunner().invoke(cli, args, input=input, obj=app)
+        return CliRunner().invoke(cli, args, input=input, obj=app, color=color)
 
     def write_token(self, token: str = "sk-ant-oat01-secret") -> None:
         from lima_ai.auth import write_token

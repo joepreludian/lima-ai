@@ -32,6 +32,13 @@ class Names:
         return f"work/{self.slug}"
 
 
+def split_project(project: str) -> tuple[str, str]:
+    """(name, folder) of a project path: its own folder, and the folders above it ("-" when there are none)."""
+    path = PurePosixPath(project)
+    folder = path.parent.as_posix()
+    return path.name, "-" if folder == "." else folder
+
+
 def sanitize(value: str) -> str:
     value = re.sub(r"[^a-z0-9-]", "-", value.lower())
     return re.sub(r"-+", "-", value).strip("-")
