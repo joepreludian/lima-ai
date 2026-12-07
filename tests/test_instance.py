@@ -481,6 +481,26 @@ def test_forward_needs_running_vm(env, free_ports):
     assert not env.runner.find("ssh -F")
 
 
+def test_forward_needs_a_vm_that_exists(env, free_ports):
+    env.runner.on("limactl list --json", lima_list(("dev-base", "Stopped")))
+    result = env.invoke(["forward", "preludian/myapp", "feat-a", "3000"])
+    assert result.exit_code == 1
+    assert f"no VM named {INSTANCE}; create it with `lima-ai new preludian/myapp feat-a`" in result.output
+    assert not env.runner.find("ssh -F")
+
+
+def test_forward_needs_ssh_and_says_so_before_running_anything(env, free_ports, monkeypatch):
+    without_ssh = env.tmp_path / "bin-without-ssh"
+    without_ssh.mkdir()
+    (without_ssh / "limactl").write_text("#!/bin/sh\nexit 99\n")
+    (without_ssh / "limactl").chmod(0o755)
+    monkeypatch.setenv("PATH", str(without_ssh))
+    result = env.invoke(["forward", "preludian/myapp", "feat-a", "3000"])
+    assert result.exit_code == 1
+    assert "error [preflight]: ssh not found on PATH (ssh ships with macOS; check your PATH)" in result.output
+    assert not env.runner.calls
+
+
 def test_forward_with_only_ports_forwards_the_vm_picked_in_the_menu(env, free_ports, monkeypatch):
     two_running(env)
     monkeypatch.setattr(menu, "choose_vm", lambda rows: ("other/thing", "b"))

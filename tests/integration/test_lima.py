@@ -208,17 +208,27 @@ def test_forward_serves_the_vm_on_localhost_until_interrupted(lab):
     )  # fmt: skip
     try:
         body, deadline = None, time.monotonic() + 30
-        while body is None and time.monotonic() < deadline:
+        # Stop waiting as soon as lima-ai has given up: what it printed explains the failure.
+        while body is None and proc.poll() is None and time.monotonic() < deadline:
             try:
                 with urllib.request.urlopen(f"http://localhost:{port}/", timeout=2) as response:
                     body = response.read().decode().strip()
             except OSError:
                 time.sleep(0.5)
-        assert body == "clone-a"
+        if body != "clone-a":
+            proc.terminate()
+            output, _ = proc.communicate(timeout=20)
+            pytest.fail(f"localhost:{port} answered {body!r}; lima-ai forward printed:\n{output}")
         proc.send_signal(signal.SIGINT)
         output, _ = proc.communicate(timeout=20)
     finally:
-        proc.kill()
+        # SIGTERM first: lima-ai then ends ssh. SIGKILL cannot be caught and would leave the tunnel running.
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
     assert proc.returncode == 0, output
     assert "Stopped forwarding." in output
     with pytest.raises(OSError):
