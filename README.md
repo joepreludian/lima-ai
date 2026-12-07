@@ -31,7 +31,7 @@ hook script that `lima-ai base --use-hook` runs during the build. `lima-ai new` 
 seconds, copies in your project, your Claude config, your git config and, if
 you say yes, your AWS config, and gives the clone its own IP and mDNS name. Nothing is shared with your Mac except a read-only
 mount of `~/Developer` and one read-write backups folder, and no VM port is
-forwarded to your Mac's `localhost` unless you run `lima-ai forward`.
+forwarded to your Mac's `localhost` unless you run `lima-ai port-forward`.
 
 ## Documentation
 

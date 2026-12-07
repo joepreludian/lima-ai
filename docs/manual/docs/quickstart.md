@@ -142,7 +142,7 @@ every interface, so they are reachable. A server you start by hand must bind
 `0.0.0.0` rather than `127.0.0.1` to be reachable from the Mac.
 
 An app that has to be opened as `localhost`, such as one with an OAuth login,
-needs `lima-ai forward`: see [Everyday tasks](everyday.md).
+needs `lima-ai port-forward`: see [Everyday tasks](everyday.md).
 
 ### 8. Start a second workspace in parallel
 
@@ -152,9 +152,9 @@ lima-ai list
 ```
 
 ```
-PROJECT          WORKSPACE     STATUS   BRANCH        FQDN
-preludian/myapp  feat-billing  Running  feat/billing  lima-dev-myapp-feat-billing.local
-preludian/myapp  feat-login    Running  feat-login    lima-dev-myapp-feat-login.local
+PROJECT  WORKSPACE     STATUS   BRANCH        FOLDER     FQDN
+myapp    feat-billing  Running  feat/billing  preludian  lima-dev-myapp-feat-billing.local
+myapp    feat-login    Running  feat-login    preludian  lima-dev-myapp-feat-login.local
 ```
 
 Both apps can now run on the same port, each at its own address.

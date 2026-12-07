@@ -27,12 +27,14 @@ the one to use day to day. Some apps only work when they are opened as
 `localhost` only. For those, run this on your Mac, in a terminal of its own:
 
 ```bash
-lima-ai forward preludian/myapp feat-login 3000
+lima-ai port-forward
 ```
 
+Pick the VM from the menu, then answer the port question; Enter takes 3000.
 `http://localhost:3000` on the Mac now reaches port 3000 in that VM until
-you press Ctrl-C. Name every port the browser needs, such as a frontend and
-its API (`lima-ai forward preludian/myapp feat-login 3000 8000`), and write
+you press Ctrl-C. To skip the questions, name the VM and the ports:
+`lima-ai port-forward preludian/myapp feat-login 3000`. Name every port the
+browser needs, such as a frontend and its API (`3000 8000`), and write
 `8080:3000` when the Mac port should differ from the VM's. You can start it
 before the dev server. A Mac port can go to one VM at a time.
 
@@ -73,8 +75,8 @@ variant, and how to move data to and from the Mac's Docker.
   server refuses the VM's name (Vite, Django and Rails check it), Claude
   tells you and suggests the change; it does not edit the project's
   configuration unless you ask. When an app has to be opened as `localhost`,
-  Claude tells you to run `lima-ai forward` on your Mac; it cannot run it from
-  the VM. The note exists only in the VM: it is never
+  Claude tells you to run `lima-ai port-forward` on your Mac; it cannot run
+  it from the VM. The note exists only in the VM: it is never
   written to your Mac's `~/.claude` or into the project.
 - **Host hooks**, the ones you tick. A hook in `settings.json` is removed
   when its command runs a file under your home folder that the VM does not

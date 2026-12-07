@@ -9,25 +9,35 @@
 | `template` | Print the rendered `dev-base` Lima template |
 | `new [<project>] [<workspace>] [--branch NAME \| --no-branch] [--cpus N] [--memory 16GiB] [--disk 100GiB] [--aws \| --no-aws] [--hooks \| --no-hooks]` | Create a workspace VM; asks for the project (fzf when installed), the workspace and the branch when they are not given, whether to copy `~/.aws`, and (once) which host hooks to copy. Stops before creating anything when uncommitted changes on the host would make the branch switch fail in the VM |
 | `shell [<project> <workspace>]` | Open a shell in the VM's working copy, with your SSH agent forwarded; with no arguments, picks the VM for you |
-| `list` (alias `ls`) | List workspace VMs with project, workspace, status, branch and FQDN |
+| `list` (alias `ls`) | List workspace VMs with project, workspace, status, branch, folder and FQDN |
 | `sync [<project> <workspace>]` | Copy the host project into the VM again |
 | `sync-claude [<project> <workspace>] [--aws \| --no-aws] [--hooks \| --no-hooks]` | Copy the Claude token, Claude config, the host hooks you chose, git config, (if enabled) SSH keys and (if confirmed) AWS config again; `--hooks` shows the hook checklist again, `--no-hooks` copies none this time |
-| `forward [<project> <workspace>] <port>...` | Make VM ports reachable on your Mac's `localhost` until you press Ctrl-C; `<port>` is `3000`, or `8080:3000` for Mac port 8080 to VM port 3000 |
+| `port-forward [<project> <workspace>] [<port>...]` | Make VM ports reachable on your Mac's `localhost` until you press Ctrl-C; `<port>` is `3000`, or `8080:3000` for Mac port 8080 to VM port 3000. With no arguments, pick the VM from a menu and answer the port question |
 | `start [<project> <workspace>]` / `stop [<project> <workspace>]` | Start or stop a workspace VM |
 | `destroy [<project> <workspace>] [--yes] [--force]` | Delete workspace VMs after checking for unsaved work; with no arguments, pick them from a checklist |
 
 `sync`, `sync-claude`, `start` and `stop` pick the VM from a menu when you
 give neither `<project>` nor `<workspace>`: the running VMs, or for `start`
 the stopped ones. Outside a terminal they use the only candidate and say
-which, or list them and stop when there are several. `forward` picks the VM
-the same way when you give it only ports.
+which, or list them and stop when there are several. `port-forward` picks
+the VM the same way when you name none.
 
-`lima-ai forward` runs on your Mac and keeps the ports open for as long as it
-runs, so give it a terminal of its own. One command can take several ports
-(`lima-ai forward preludian/myapp feat-login 3000 8000`). It refuses to start
-when a Mac port is already in use. Ctrl-C stops it and exits 0; it exits 1
-when the VM stops or the connection drops. While it is not running, no VM
-port is forwarded to your Mac.
+`list` and the menus show a project by its own folder name: `myapp` for
+`preludian/myapp`. `list` puts the folders above it in the FOLDER column
+(`-` when there are none). Commands still take the whole path,
+`preludian/myapp`. In a terminal, `list` prints the project and workspace of
+a running VM in bold and dims a VM that is not running; output sent to a
+pipe or a file is plain text.
+
+`lima-ai port-forward` runs on your Mac and keeps the ports open for as long
+as it runs, so give it a terminal of its own. One command can take several
+ports (`lima-ai port-forward preludian/myapp feat-login 3000 8000`). When
+you give it no port, it explains how to write one and asks; Enter takes
+3000. Outside a terminal it cannot ask, so a port is required there. It
+refuses to start when a Mac port is already in use. Ctrl-C stops it and
+exits 0; it exits 1 when the VM stops or the connection drops. While it is
+not running, no VM port is forwarded to your Mac. Before lima-ai 0.20 the
+command was called `forward`; that name still works.
 
 Add `-v` before a command (`lima-ai -v new …`) to print every command
 lima-ai runs.
@@ -52,14 +62,15 @@ instead.
 
 | Command | What it does |
 |---|---|
-| `lima-ai-info` | Print the VM's connection card (project, workspace, FQDN, IP, creation time and current git branch), then tips: the Ubuntu release, the `cc` alias, which of the base image's tools are installed, `rtk gain`, and the `lima-ai forward` command for this VM, which you run on your Mac. `lima-ai-info --fqdn` prints only the VM's name, for scripts and for Claude |
-| `lima-ai-claude-setup` | Mark Claude's onboarding as done in `~/.claude.json` and wire rtk into `~/.claude` (`rtk init -g --auto-patch`), then write `~/.claude/LIMA_AI.md` (tells Claude to bind to `0.0.0.0`, to give URLs with the VM's name, and to send you to `lima-ai forward` when an app has to be opened as `localhost`) and reference it from `CLAUDE.md`; both commands run it after copying the Claude config |
+| `lima-ai-info` | Print the VM's connection card (project, workspace, FQDN, IP, creation time and current git branch), then tips: the Ubuntu release, the `cc` alias, which of the base image's tools are installed, `rtk gain`, and the `lima-ai port-forward` command for this VM, which you run on your Mac. `lima-ai-info --fqdn` prints only the VM's name, for scripts and for Claude |
+| `lima-ai-claude-setup` | Mark Claude's onboarding as done in `~/.claude.json` and wire rtk into `~/.claude` (`rtk init -g --auto-patch`), then write `~/.claude/LIMA_AI.md` (tells Claude to bind to `0.0.0.0`, to give URLs with the VM's name, and to send you to `lima-ai port-forward` when an app has to be opened as `localhost`) and reference it from `CLAUDE.md`; both commands run it after copying the Claude config |
 
 The shell prompt runs it for you, once per session. It reads `~/.config/lima-ai/instance`,
 which `new` writes; on a VM made by an older lima-ai, `sync-claude` creates
 that file with an unknown creation time. A VM made before lima-ai 0.19 gets
-the `lima-ai forward` tip, and the matching point in Claude's note, at its
-next `sync-claude`.
+the `lima-ai port-forward` tip, and the matching point in Claude's note, at
+its next `sync-claude`. A VM made with 0.19 names the command
+`lima-ai forward` in both until then.
 
 They also install lima-ai's bash prompt, `~/.config/lima-ai/prompt.sh`,
 sourced from the end of `~/.bashrc`. It runs `lima-ai-info` once per shell
