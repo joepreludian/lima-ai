@@ -159,12 +159,15 @@ def test_two_clones_serve_their_own_content_on_the_same_port(lab):
         # The fixture has no git, so --no-branch changes nothing in the VM; it exercises the flag's path.
         # --aws answers the [Y/n] question that cli() would otherwise decline.
         output = lab.cli("new", PROJECT, workspace, "--no-branch", "--aws")
-        assert "LIMA-AI - Instance Details" in output
-        assert f"| Project:    {PROJECT}" in output
-        assert f"| Workspace:  {workspace}" in output
-        assert f"| FQDN:       lima-{instance}.local" in output
-        assert "| Git branch: no git repository" in output
         assert f"Open it with: lima-ai shell {PROJECT} {workspace}" in output
+        # new leaves the connection card to the shell's greeting, so read it where the shell does.
+        card = lab.vm(instance, '"$HOME/.local/bin/lima-ai-info"')
+        assert "LIMA-AI - Instance Details" in card
+        assert f"| Project:    {PROJECT}" in card
+        assert f"| Workspace:  {workspace}" in card
+        assert f"| FQDN:       lima-{instance}.local" in card
+        assert "| Git branch: no git repository" in card
+        assert f"`lima-ai forward {PROJECT} {workspace} 3000`" in card
         lab.compose(
             instance,
             PROJECT,
@@ -178,10 +181,6 @@ def test_two_clones_serve_their_own_content_on_the_same_port(lab):
     assert served(f"dev-{PROJECT}-b") == "clone-b"
     listing = lab.cli("list")
     assert f"lima-dev-{PROJECT}-a.local" in listing
-    card = lab.vm(f"dev-{PROJECT}-a", '"$HOME/.local/bin/lima-ai-info"')
-    assert f"| FQDN:       lima-dev-{PROJECT}-a.local" in card
-    assert "| Workspace:  a" in card
-    assert "| Git branch: no git repository" in card
 
 
 def test_clone_has_the_full_toolchain(lab):
