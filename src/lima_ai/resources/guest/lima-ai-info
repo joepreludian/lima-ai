@@ -99,5 +99,5 @@ echo "* rtk trims the command output Claude reads. See what it saved with \`rtk 
 # lima-ai is on the Mac, not in this VM. The names are quoted for the shell, so the
 # line can be pasted as it is even when the project path has a space in it.
 forward_names="$(printf '%q %q' "$LIMA_AI_PROJECT" "$LIMA_AI_WORKSPACE")"
-echo "* To open an app from this VM on your Mac's localhost, run this on your Mac (the host), not in this VM: \`lima-ai forward ${forward_names} 3000\`"
+echo "* To open an app from this VM on your Mac's localhost, run this on your Mac (the host), not in this VM: \`lima-ai port-forward ${forward_names} 3000\`"
 echo "* Print this again with \`lima-ai-info\`."

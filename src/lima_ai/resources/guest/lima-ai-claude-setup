@@ -46,9 +46,10 @@ API, a database, a container, a socket):
   configuration for this unless they ask.
 - When the developer needs the app on their own `localhost` (an OAuth redirect
   URI registered for `localhost`, say), tell them to run
-  `lima-ai forward <project> <workspace> <port>` on their Mac, with the project
-  and workspace that `lima-ai-info` prints. You cannot run it from inside this
-  VM. It forwards the port for as long as it runs; keep binding to `0.0.0.0`.
+  `lima-ai port-forward <project> <workspace> <port>` on their Mac, with the
+  project and workspace that `lima-ai-info` prints. You cannot run it from
+  inside this VM. It forwards the port for as long as it runs; keep binding to
+  `0.0.0.0`.
 EOF
 
 # Every Claude config copy replaces CLAUDE.md with the host's, so the reference

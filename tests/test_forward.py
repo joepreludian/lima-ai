@@ -32,12 +32,22 @@ def test_a_project_path_with_a_space_is_a_name():
     assert split_args(("my app/site", "feat-a", "8080:3000")) == ("my app/site", "feat-a", [PortForward(8080, 3000)])
 
 
+def test_no_arguments_leave_the_vm_to_be_picked_and_the_ports_to_be_asked():
+    assert split_args(()) == (None, None, [])
+
+
+def test_names_alone_leave_the_ports_to_be_asked():
+    assert split_args(("preludian/myapp", "feat-a")) == ("preludian/myapp", "feat-a", [])
+
+
+def test_two_arguments_that_are_not_both_ports_are_the_names_even_when_the_second_is_a_number():
+    assert split_args(("preludian/myapp", "1234")) == ("preludian/myapp", "1234", [])
+
+
 @pytest.mark.parametrize(
     ("args", "message"),
     [
-        (("preludian/myapp",), "at least one port"),
-        (("preludian/myapp", "feat-a"), "at least one port"),
-        (("preludian/myapp", "3000"), "at least one port"),
+        (("preludian/myapp",), "both PROJECT and WORKSPACE"),
         (("preludian/myapp", "feat-a", "web"), "'web' is not a port"),
         (("preludian/myapp", "feat-a", "3000:"), "'3000:' is not a port"),
         (("0",), "port 0 is out of range (1-65535)"),
@@ -125,7 +135,7 @@ def test_a_signal_that_ends_lima_ai_ends_the_child_the_runner_waits_for(tmp_path
 
 
 def test_a_signal_that_is_ignored_stays_ignored():
-    """`nohup lima-ai forward` asks to survive a hangup; the guard must not undo that."""
+    """`nohup lima-ai port-forward` asks to survive a hangup; the guard must not undo that."""
     before = signal.signal(signal.SIGHUP, signal.SIG_IGN)
     try:
         with ending_on_signals():

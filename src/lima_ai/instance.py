@@ -396,7 +396,7 @@ def forward(ws: Workspace, ports: Sequence[PortForward]) -> None:
     for port in ports:
         if port_in_use(port.mac):
             raise LimaAiError(
-                "forward",
+                "port-forward",
                 f"port {port.mac} is already in use on this Mac",
                 f"See what holds it: lsof -nP -iTCP:{port.mac} -sTCP:LISTEN",
             )
@@ -405,12 +405,14 @@ def forward(ws: Workspace, ports: Sequence[PortForward]) -> None:
     note("\n".join(lines))
     try:
         with ending_on_signals():
-            ws.runner.run(ssh_argv(instance.ssh_config, ws.name, ports), interactive=True, check=False, step="forward")
+            ws.runner.run(
+                ssh_argv(instance.ssh_config, ws.name, ports), interactive=True, check=False, step="port-forward"
+            )
     except KeyboardInterrupt:
         # The terminal has echoed ^C and stayed on that line.
         note("\nStopped forwarding.")
         return
-    raise LimaAiError("forward", f"the tunnel to {ws.name} closed")
+    raise LimaAiError("port-forward", f"the tunnel to {ws.name} closed")
 
 
 def open_shell(ws: Workspace) -> int:
@@ -445,7 +447,7 @@ def pick_vm(runner: Runner, interactive: bool, command: str = "shell", running: 
             note(f"{command}: {only.project} {only.workspace}")
             return only.project, only.workspace
         hint = "open one with: lima-ai shell" if command == "shell" else f"name one: lima-ai {command}"
-        usage = "PROJECT WORKSPACE PORT..." if command == "forward" else "PROJECT WORKSPACE"
+        usage = "PROJECT WORKSPACE PORT..." if command == "port-forward" else "PROJECT WORKSPACE"
         tail = [*list_lines(lima), f"{hint} {usage}"]
         state = "running" if running else "stopped"
         raise LimaAiError(command, f"several workspace VMs are {state}:", stderr_tail="\n".join(tail))

@@ -1,4 +1,5 @@
-"""The parts of `lima-ai forward` that need no VM: its arguments, the ssh command line, the port check."""
+"""The parts of `lima-ai port-forward` that need no VM: its arguments, the port question, the ssh
+command line, the port check."""
 
 import contextlib
 import re
@@ -15,6 +16,12 @@ from lima_ai.sync import ssh_host
 PORT_SHAPE = re.compile(r"\d+(?::\d+)?")
 MAX_PORT = 65535
 LOOPBACK = ("127.0.0.1", "::1")
+DEFAULT_PORTS = "3000"  # what Enter answers the port question with
+PORTS_HELP = """\
+Which ports of {vm} should open on this Mac's localhost?
+  3000        localhost:3000 here reaches port 3000 in the VM
+  8080:3000   localhost:8080 here reaches port 3000 in the VM
+  3000 8000   several at once, separated by spaces"""
 # What ends lima-ai from outside: kill, a hangup, and quit (Ctrl-\\).
 ENDING_SIGNALS = (signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
 
@@ -40,18 +47,8 @@ def _port_forward(token: str) -> PortForward:
     return PortForward(numbers[0], numbers[-1])
 
 
-def split_args(args: Sequence[str]) -> tuple[str | None, str | None, list[PortForward]]:
-    """(project, workspace, ports) from `[PROJECT WORKSPACE] PORT...`.
-
-    Ports alone leave both names None, for the VM to be picked. Anything else starts with the two
-    names, whatever they look like: a workspace is often a ticket number.
-    """
-    project = workspace = None
-    tokens = list(args)
-    if not all(looks_like_port(token) for token in tokens):
-        if len(tokens) < 3:
-            raise click.UsageError("give both PROJECT and WORKSPACE, or neither, followed by at least one port")
-        project, workspace, *tokens = tokens
+def parse_ports(tokens: Sequence[str]) -> list[PortForward]:
+    """The forwards that PORT and MAC:VM tokens ask for; anything else, or a Mac port twice, is a usage error."""
     ports: list[PortForward] = []
     for token in tokens:
         if not looks_like_port(token):
@@ -60,7 +57,37 @@ def split_args(args: Sequence[str]) -> tuple[str | None, str | None, list[PortFo
         if any(port.mac == other.mac for other in ports):
             raise click.UsageError(f"Mac port {port.mac} is given twice")
         ports.append(port)
-    return project, workspace, ports
+    return ports
+
+
+def split_args(args: Sequence[str]) -> tuple[str | None, str | None, list[PortForward]]:
+    """(project, workspace, ports) from `[PROJECT WORKSPACE] [PORT...]`.
+
+    Ports alone, or nothing, leave both names None, for the VM to be picked. Anything else starts
+    with the two names, whatever they look like: a workspace is often a ticket number. No ports
+    means they are still to be asked for.
+    """
+    project = workspace = None
+    tokens = list(args)
+    if not all(looks_like_port(token) for token in tokens):
+        if len(tokens) < 2:
+            raise click.UsageError("give both PROJECT and WORKSPACE, or neither to pick from the running VMs")
+        project, workspace, *tokens = tokens
+    return project, workspace, parse_ports(tokens)
+
+
+def ask_ports(vm: str) -> list[PortForward]:
+    """Explain the notation, then ask which ports of vm to forward until the answer names some; Enter takes 3000."""
+    click.echo(PORTS_HELP.format(vm=vm), err=True)
+    while True:
+        answer = click.prompt("Ports", default=DEFAULT_PORTS, err=True)
+        try:
+            ports = parse_ports(answer.split())
+        except click.UsageError as error:
+            click.echo(error.message, err=True)
+            continue
+        if ports:
+            return ports
 
 
 def ssh_argv(ssh_config: Path, instance: str, ports: Sequence[PortForward]) -> list[str]:
@@ -104,7 +131,7 @@ def ending_on_signals() -> Iterator[None]:
     def stop(signum, frame):
         raise SystemExit(128 + signum)
 
-    # A signal the caller ignores stays ignored: `nohup lima-ai forward` is meant to survive a hangup.
+    # A signal the caller ignores stays ignored: `nohup lima-ai port-forward` is meant to survive a hangup.
     wanted = [signum for signum in ENDING_SIGNALS if signal.getsignal(signum) is not signal.SIG_IGN]
     previous = {signum: signal.signal(signum, stop) for signum in wanted}
     try:

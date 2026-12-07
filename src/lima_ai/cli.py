@@ -10,7 +10,7 @@ from lima_ai.aws_config import find_aws_files
 from lima_ai.claude_config import offered_hooks, read_settings
 from lima_ai.config import Config, config_dir, load_config, save_hooks, save_setting
 from lima_ai.errors import LimaAiError
-from lima_ai.forward import looks_like_port, split_args
+from lima_ai.forward import ask_ports, looks_like_port, split_args
 from lima_ai.render import render_template
 from lima_ai.runner import Runner
 
@@ -291,25 +291,44 @@ def sync_claude(app: App, project: str, workspace: str, aws: bool | None, hooks:
     instance.sync_claude(app.workspace(project, workspace), aws=aws, hooks=hooks_wanted(app, hooks))
 
 
-@cli.command("forward")
-@click.argument("args", nargs=-1, required=True, metavar="[PROJECT WORKSPACE] PORT...")
+@cli.command("port-forward")
+@click.argument("args", nargs=-1, metavar="[PROJECT WORKSPACE] [PORT...]")
 @pass_app
-def forward_command(app: App, args: tuple[str, ...]) -> None:
+def port_forward_command(app: App, args: tuple[str, ...]) -> None:
     """Make VM ports reachable on this Mac's localhost until Ctrl-C.
 
-    PORT is 3000, or 8080:3000 for Mac port 8080 to VM port 3000; with only ports, pick the VM from a menu."""
+    PORT is 3000, or 8080:3000 for Mac port 8080 to VM port 3000. With no PROJECT WORKSPACE, pick the
+    VM from a menu; with no PORT, you are asked for it (Enter takes 3000)."""
     project, workspace, ports = split_args(args)
+    if not ports and not app.interactive:
+        raise click.UsageError("PORT is required outside a terminal, such as 3000 or 8080:3000")
     app.require("ssh")
-    project, workspace = resolve_vm(app, "forward", project, workspace)
+    project, workspace = resolve_vm(app, "port-forward", project, workspace)
     ws = app.workspace(project, workspace)
-    # `forward PROJECT 3000 8000` puts 3000 in the workspace slot. A workspace may be a number
+    # `port-forward PROJECT 3000 8000` puts 3000 in the workspace slot. A workspace may be a number
     # (a ticket), so only a VM that does not exist tells the two apart.
     if looks_like_port(workspace) and ws.lima.get(ws.name) is None:
         raise click.UsageError(
             f"no VM for {project} {workspace}. If {workspace} is a port, the workspace is missing: "
-            "lima-ai forward PROJECT WORKSPACE PORT..."
+            "lima-ai port-forward PROJECT WORKSPACE PORT..."
         )
+    if not ports:
+        ws.running_instance()  # a VM that is missing or stopped says so before the question, not after it
+        ports = ask_ports(ws.name)
     instance.forward(ws, ports)
+
+
+# The command's name before 0.20.0. VMs made then print it in their tips, and Claude's note in
+# them gives it, until their next sync-claude; so it keeps working, out of --help.
+cli.add_command(
+    click.Command(
+        "forward",
+        callback=port_forward_command.callback,
+        params=port_forward_command.params,
+        help=port_forward_command.help,
+        hidden=True,
+    )
+)
 
 
 @cli.command()

@@ -167,7 +167,7 @@ def test_two_clones_serve_their_own_content_on_the_same_port(lab):
         assert f"| Workspace:  {workspace}" in card
         assert f"| FQDN:       lima-{instance}.local" in card
         assert "| Git branch: no git repository" in card
-        assert f"`lima-ai forward {PROJECT} {workspace} 3000`" in card
+        assert f"`lima-ai port-forward {PROJECT} {workspace} 3000`" in card
         lab.compose(
             instance,
             PROJECT,
@@ -197,12 +197,12 @@ def test_clone_has_aws_tools_and_the_hosts_aws_config(lab):
     assert lab.vm(instance, "cat ~/.aws/config") == "[profile limaaitest]\nregion = eu-west-1"
 
 
-def test_forward_serves_the_vm_on_localhost_until_interrupted(lab):
+def test_port_forward_serves_the_vm_on_localhost_until_interrupted(lab):
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     proc = subprocess.Popen(
-        [sys.executable, "-m", "lima_ai", "forward", PROJECT, "a", f"{port}:8002"],
+        [sys.executable, "-m", "lima_ai", "port-forward", PROJECT, "a", f"{port}:8002"],
         env=lab.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
     )  # fmt: skip
     try:
@@ -217,7 +217,7 @@ def test_forward_serves_the_vm_on_localhost_until_interrupted(lab):
         if body != "clone-a":
             proc.terminate()
             output, _ = proc.communicate(timeout=20)
-            pytest.fail(f"localhost:{port} answered {body!r}; lima-ai forward printed:\n{output}")
+            pytest.fail(f"localhost:{port} answered {body!r}; lima-ai port-forward printed:\n{output}")
         proc.send_signal(signal.SIGINT)
         output, _ = proc.communicate(timeout=20)
     finally:
