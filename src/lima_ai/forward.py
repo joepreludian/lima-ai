@@ -1,0 +1,105 @@
+"""The parts of `lima-ai forward` that need no VM: its arguments, the ssh command line, the port check."""
+
+import contextlib
+import re
+import signal
+import socket
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+import click
+
+from lima_ai.sync import ssh_host
+
+PORT_SHAPE = re.compile(r"\d+(?::\d+)?")
+MAX_PORT = 65535
+LOOPBACK = ("127.0.0.1", "::1")
+SIGTERM_EXIT = 128 + signal.SIGTERM
+
+
+@dataclass(frozen=True)
+class PortForward:
+    """A port on this Mac's localhost and the VM port it reaches."""
+
+    mac: int
+    vm: int
+
+
+def _port_forward(token: str) -> PortForward:
+    numbers = [int(part) for part in token.split(":")]
+    for number in numbers:
+        if not 1 <= number <= MAX_PORT:
+            raise click.UsageError(f"port {number} is out of range (1-{MAX_PORT})")
+    return PortForward(numbers[0], numbers[-1])
+
+
+def split_args(args: Sequence[str]) -> tuple[str | None, str | None, list[PortForward]]:
+    """(project, workspace, ports) from `[PROJECT WORKSPACE] PORT...`.
+
+    Ports alone leave both names None, for the VM to be picked. Anything else starts with the two
+    names, whatever they look like: a workspace is often a ticket number.
+    """
+    project = workspace = None
+    tokens = list(args)
+    if not all(PORT_SHAPE.fullmatch(token) for token in tokens):
+        if len(tokens) < 3:
+            raise click.UsageError("give both PROJECT and WORKSPACE, or neither, followed by at least one port")
+        project, workspace, *tokens = tokens
+    ports: list[PortForward] = []
+    for token in tokens:
+        if not PORT_SHAPE.fullmatch(token):
+            raise click.UsageError(f"'{token}' is not a port; write PORT or MAC:VM, such as 3000 or 8080:3000")
+        port = _port_forward(token)
+        if any(port.mac == other.mac for other in ports):
+            raise click.UsageError(f"Mac port {port.mac} is given twice")
+        ports.append(port)
+    return project, workspace, ports
+
+
+def ssh_argv(ssh_config: Path, instance: str, ports: Sequence[PortForward]) -> list[str]:
+    """One ssh that only forwards, on a connection of its own.
+
+    Lima's ssh config shares one long-lived master connection (ControlMaster auto, ControlPersist
+    yes); a forward asked of it would stay open after this command ends. With no bind address, -L
+    listens on this Mac's loopback only.
+    """
+    argv = ["ssh", "-F", str(ssh_config), "-N", "-a"]
+    for option in ("ControlMaster=no", "ControlPath=none", "ExitOnForwardFailure=yes"):
+        argv += ["-o", option]
+    for port in ports:
+        argv += ["-L", f"{port.mac}:localhost:{port.vm}"]
+    return [*argv, ssh_host(instance)]
+
+
+def port_in_use(port: int) -> bool:
+    """Whether something on this Mac already answers on localhost:port, over IPv4 or IPv6.
+
+    It connects instead of binding. ssh can still bind 127.0.0.1 beside a server that listens on
+    every interface or only on ::1, and localhost would then be split between that server and the
+    VM. A plain bind also reports a forward stopped a moment ago as taken while its connections linger.
+    """
+    for address in LOOPBACK:
+        try:
+            socket.create_connection((address, port), timeout=0.5).close()
+        except OSError:
+            continue
+        return True
+    return False
+
+
+@contextlib.contextmanager
+def ending_on_sigterm() -> Iterator[None]:
+    """While active, SIGTERM raises SystemExit, so subprocess.run kills the child it is waiting for.
+
+    Python's default is to die at once and leave the child (the ssh tunnel) running.
+    """
+
+    def stop(signum, frame):
+        raise SystemExit(SIGTERM_EXIT)
+
+    previous = signal.signal(signal.SIGTERM, stop)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGTERM, previous)
