@@ -26,6 +26,11 @@ class PortForward:
     vm: int
 
 
+def looks_like_port(token: str) -> bool:
+    """Whether token has the shape of a port argument: PORT or MAC:VM."""
+    return PORT_SHAPE.fullmatch(token) is not None
+
+
 def _port_forward(token: str) -> PortForward:
     numbers = [int(part) for part in token.split(":")]
     for number in numbers:
@@ -42,13 +47,13 @@ def split_args(args: Sequence[str]) -> tuple[str | None, str | None, list[PortFo
     """
     project = workspace = None
     tokens = list(args)
-    if not all(PORT_SHAPE.fullmatch(token) for token in tokens):
+    if not all(looks_like_port(token) for token in tokens):
         if len(tokens) < 3:
             raise click.UsageError("give both PROJECT and WORKSPACE, or neither, followed by at least one port")
         project, workspace, *tokens = tokens
     ports: list[PortForward] = []
     for token in tokens:
-        if not PORT_SHAPE.fullmatch(token):
+        if not looks_like_port(token):
             raise click.UsageError(f"'{token}' is not a port; write PORT or MAC:VM, such as 3000 or 8080:3000")
         port = _port_forward(token)
         if any(port.mac == other.mac for other in ports):

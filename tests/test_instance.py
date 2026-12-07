@@ -2,6 +2,7 @@ import contextlib
 import dataclasses
 import json
 import re
+import signal
 import tempfile
 from pathlib import Path
 
@@ -512,6 +513,48 @@ def test_forward_usage_errors_run_nothing(env, args, message):
     assert result.exit_code == 2
     assert message in result.output
     assert not env.runner.calls
+
+
+def test_forward_takes_over_sigterm_while_the_tunnel_runs(env, free_ports, monkeypatch):
+    """A `kill` of lima-ai must end ssh too, so the command has to hold the tunnel under ending_on_sigterm."""
+    existing(env)
+    before = signal.getsignal(signal.SIGTERM)
+    during = []
+    fake_run = env.runner.run
+
+    def run(argv, **kwargs):
+        if argv[0] == "ssh":
+            during.append(signal.getsignal(signal.SIGTERM))
+        return fake_run(argv, **kwargs)
+
+    monkeypatch.setattr(env.runner, "run", run)
+    env.runner.on("ssh -F", raises=KeyboardInterrupt())
+    result = env.invoke(["forward", "preludian/myapp", "feat-a", "3000"])
+    assert result.exit_code == 0, result.output
+    assert during and during[0] is not before
+    with pytest.raises(SystemExit) as stop:
+        during[0](signal.SIGTERM, None)
+    assert stop.value.code == 143
+    assert signal.getsignal(signal.SIGTERM) is before
+
+
+def test_forward_says_the_workspace_is_missing_when_it_reads_a_port_as_one(env, free_ports):
+    """`forward PROJECT 3000 8000`: 3000 lands in the workspace slot. Do not suggest creating a VM named 3000."""
+    existing(env)
+    result = env.invoke(["forward", "preludian/myapp", "3000", "8000"])
+    assert result.exit_code == 2
+    assert "If 3000 is a port, the workspace is missing" in result.output
+    assert "lima-ai forward PROJECT WORKSPACE PORT..." in result.output
+    assert "lima-ai new" not in result.output
+    assert not env.runner.find("ssh -F")
+
+
+def test_forward_accepts_a_numeric_workspace_that_exists(env, free_ports):
+    env.runner.on("limactl list --json", lima_list(("dev-base", "Stopped"), ("dev-myapp-1234", "Running")))
+    env.runner.on("ssh -F", raises=KeyboardInterrupt())
+    result = env.invoke(["forward", "preludian/myapp", "1234", "3000"])
+    assert result.exit_code == 0, result.output
+    assert env.runner.find("ssh -F")[0].argv[-1] == "lima-dev-myapp-1234"
 
 
 def test_sync_claude_pushes_token_claude_and_git(env):

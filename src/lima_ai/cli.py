@@ -10,7 +10,7 @@ from lima_ai.aws_config import find_aws_files
 from lima_ai.claude_config import offered_hooks, read_settings
 from lima_ai.config import Config, config_dir, load_config, save_hooks, save_setting
 from lima_ai.errors import LimaAiError
-from lima_ai.forward import split_args
+from lima_ai.forward import looks_like_port, split_args
 from lima_ai.render import render_template
 from lima_ai.runner import Runner
 
@@ -301,7 +301,15 @@ def forward_command(app: App, args: tuple[str, ...]) -> None:
     project, workspace, ports = split_args(args)
     app.require("ssh")
     project, workspace = resolve_vm(app, "forward", project, workspace)
-    instance.forward(app.workspace(project, workspace), ports)
+    ws = app.workspace(project, workspace)
+    # `forward PROJECT 3000 8000` puts 3000 in the workspace slot. A workspace may be a number
+    # (a ticket), so only a VM that does not exist tells the two apart.
+    if looks_like_port(workspace) and ws.lima.get(ws.name) is None:
+        raise click.UsageError(
+            f"no VM for {project} {workspace}. If {workspace} is a port, the workspace is missing: "
+            "lima-ai forward PROJECT WORKSPACE PORT..."
+        )
+    instance.forward(ws, ports)
 
 
 @cli.command()
