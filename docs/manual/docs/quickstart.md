@@ -141,6 +141,9 @@ need to tell you where the app runs. Ports published by `docker compose` listen 
 every interface, so they are reachable. A server you start by hand must bind
 `0.0.0.0` rather than `127.0.0.1` to be reachable from the Mac.
 
+An app that has to be opened as `localhost`, such as one with an OAuth login,
+needs `lima-ai forward`: see [Everyday tasks](everyday.md).
+
 ### 8. Start a second workspace in parallel
 
 ```bash

@@ -17,6 +17,7 @@ from lima_ai.runner import Runner
 TOOL_HINTS = {
     "limactl": "install Lima: brew install lima",
     "rsync": "rsync ships with macOS; check your PATH",
+    "ssh": "ssh ships with macOS; check your PATH",
     "claude": "install Claude Code: https://docs.claude.com/en/docs/claude-code",
     "docker-backup": "brew install joepreludian/tap/docker-backup",
 }

@@ -10,6 +10,7 @@ import pytest
 from lima_ai import instance, menu, wizard
 from lima_ai.config import SyncConfig, config_dir, load_config, state_dir
 from lima_ai.errors import LimaAiError
+from lima_ai.forward import PortForward, ssh_argv
 from tests.conftest import GUEST_HOME
 from tests.fakes import lima_list
 
@@ -423,6 +424,94 @@ def test_sync_needs_running_vm(env):
     result = env.invoke(["sync", "preludian/myapp", "feat-a"])
     assert result.exit_code == 1
     assert "lima-ai start preludian/myapp feat-a" in result.output
+
+
+SSH_CONFIG = Path(f"/Users/jon/.lima/{INSTANCE}/ssh.config")  # what tests.fakes.lima_list reports
+
+
+@pytest.fixture
+def free_ports(monkeypatch):
+    """Tests must not depend on which ports this machine has open."""
+    monkeypatch.setattr(instance, "port_in_use", lambda port: False)
+
+
+def test_forward_holds_one_ssh_tunnel_until_ctrl_c(env, free_ports):
+    existing(env)
+    env.runner.on("ssh -F", raises=KeyboardInterrupt())
+    result = env.invoke(["forward", "preludian/myapp", "feat-a", "3000", "8080:5173"])
+    assert result.exit_code == 0, result.output
+    call = env.runner.find("ssh -F")[0]
+    assert call.argv == ssh_argv(SSH_CONFIG, INSTANCE, [PortForward(3000, 3000), PortForward(8080, 5173)])
+    assert call.interactive
+    assert f"Forwarding {INSTANCE} to this Mac. Press Ctrl-C to stop." in result.output
+    assert "  http://localhost:3000  ->  port 3000 in the VM" in result.output
+    assert "  http://localhost:8080  ->  port 5173 in the VM" in result.output
+    assert result.output.rstrip().endswith("Stopped forwarding.")
+    assert "Aborted" not in result.output
+
+
+@pytest.mark.parametrize("status", [0, 255])
+def test_forward_reports_a_tunnel_that_closes_on_its_own(env, free_ports, status):
+    existing(env)
+    env.runner.on("ssh -F", returncode=status)
+    result = env.invoke(["forward", "preludian/myapp", "feat-a", "3000"])
+    assert result.exit_code == 1
+    assert f"error [forward]: the tunnel to {INSTANCE} closed" in result.output
+    assert "Stopped forwarding." not in result.output
+
+
+def test_forward_refuses_a_taken_mac_port_before_starting(env, monkeypatch):
+    existing(env)
+    monkeypatch.setattr(instance, "port_in_use", lambda port: port == 8080)
+    result = env.invoke(["forward", "preludian/myapp", "feat-a", "3000", "8080:5173"])
+    assert result.exit_code == 1
+    assert "error [forward]: port 8080 is already in use on this Mac" in result.output
+    assert "lsof -nP -iTCP:8080 -sTCP:LISTEN" in result.output
+    assert "Forwarding" not in result.output
+    assert not env.runner.find("ssh -F")
+
+
+def test_forward_needs_running_vm(env, free_ports):
+    existing(env, status="Stopped")
+    result = env.invoke(["forward", "preludian/myapp", "feat-a", "3000"])
+    assert result.exit_code == 1
+    assert "lima-ai start preludian/myapp feat-a" in result.output
+    assert not env.runner.find("ssh -F")
+
+
+def test_forward_with_only_ports_forwards_the_vm_picked_in_the_menu(env, free_ports, monkeypatch):
+    two_running(env)
+    monkeypatch.setattr(menu, "choose_vm", lambda rows: ("other/thing", "b"))
+    env.runner.on("ssh -F", raises=KeyboardInterrupt())
+    result = env.invoke(["forward", "3000"], interactive=True)
+    assert result.exit_code == 0, result.output
+    assert env.runner.find("ssh -F")[0].argv[-1] == f"lima-{OTHER}"
+
+
+def test_forward_outside_a_terminal_uses_the_only_running_vm_and_says_which(env, free_ports):
+    existing(env)
+    write_record(INSTANCE, "preludian/myapp", "myapp", "feat-a")
+    env.runner.on("ssh -F", raises=KeyboardInterrupt())
+    result = env.invoke(["forward", "3000"], interactive=False)
+    assert result.exit_code == 0, result.output
+    assert "forward: preludian/myapp feat-a" in result.output
+    assert env.runner.find("ssh -F")[0].argv[-1] == f"lima-{INSTANCE}"
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        ([], "Missing argument"),
+        (["preludian/myapp", "3000"], "at least one port"),
+        (["preludian/myapp", "feat-a", "web"], "'web' is not a port"),
+        (["3000", "3000"], "Mac port 3000 is given twice"),
+    ],
+)
+def test_forward_usage_errors_run_nothing(env, args, message):
+    result = env.invoke(["forward", *args])
+    assert result.exit_code == 2
+    assert message in result.output
+    assert not env.runner.calls
 
 
 def test_sync_claude_pushes_token_claude_and_git(env):

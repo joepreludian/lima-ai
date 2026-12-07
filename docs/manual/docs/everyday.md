@@ -21,6 +21,21 @@ running `lima-ai auth` again: `lima-ai sync-claude preludian/myapp feat-login`.
 
 **Pause a VM** to free memory: `lima-ai stop …` and later `lima-ai start …`.
 
+**Open a VM's app on `localhost`.** Each VM has its own address, and that is
+the one to use day to day. Some apps only work when they are opened as
+`localhost`: an OAuth provider, for example, often accepts redirect URIs on
+`localhost` only. For those, run this on your Mac, in a terminal of its own:
+
+```bash
+lima-ai forward preludian/myapp feat-login 3000
+```
+
+`http://localhost:3000` on the Mac now reaches port 3000 in that VM until
+you press Ctrl-C. Name every port the browser needs, such as a frontend and
+its API (`lima-ai forward preludian/myapp feat-login 3000 8000`), and write
+`8080:3000` when the Mac port should differ from the VM's. You can start it
+before the dev server. A Mac port can go to one VM at a time.
+
 **Save and move Docker data.** Every VM has docker-backup and a folder
 shared with your Mac, `/backups` in the VM and `~/Developer/backups/docker`
 on the Mac. From a shell in the VM:

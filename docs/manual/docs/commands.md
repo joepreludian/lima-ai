@@ -12,13 +12,22 @@
 | `list` (alias `ls`) | List workspace VMs with project, workspace, status, branch and FQDN |
 | `sync [<project> <workspace>]` | Copy the host project into the VM again |
 | `sync-claude [<project> <workspace>] [--aws \| --no-aws] [--hooks \| --no-hooks]` | Copy the Claude token, Claude config, the host hooks you chose, git config, (if enabled) SSH keys and (if confirmed) AWS config again; `--hooks` shows the hook checklist again, `--no-hooks` copies none this time |
+| `forward [<project> <workspace>] <port>...` | Make VM ports reachable on your Mac's `localhost` until you press Ctrl-C; `<port>` is `3000`, or `8080:3000` for Mac port 8080 to VM port 3000 |
 | `start [<project> <workspace>]` / `stop [<project> <workspace>]` | Start or stop a workspace VM |
 | `destroy [<project> <workspace>] [--yes] [--force]` | Delete workspace VMs after checking for unsaved work; with no arguments, pick them from a checklist |
 
 `sync`, `sync-claude`, `start` and `stop` pick the VM from a menu when you
 give neither `<project>` nor `<workspace>`: the running VMs, or for `start`
 the stopped ones. Outside a terminal they use the only candidate and say
-which, or list them and stop when there are several.
+which, or list them and stop when there are several. `forward` picks the VM
+the same way when you give it only ports.
+
+`lima-ai forward` runs on your Mac and keeps the ports open for as long as it
+runs, so give it a terminal of its own. One command can take several ports
+(`lima-ai forward preludian/myapp feat-login 3000 8000`). It refuses to start
+when a Mac port is already in use. Ctrl-C stops it and exits 0; it exits 1
+when the VM stops or the connection drops. While it is not running, no VM
+port is forwarded to your Mac.
 
 Add `-v` before a command (`lima-ai -v new …`) to print every command
 lima-ai runs.

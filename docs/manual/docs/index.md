@@ -53,8 +53,9 @@ sequenceDiagram
 Each VM sits on a `vzNAT` network with its own IP and publishes
 `lima-<instance>.local` over mDNS (avahi), which your Mac resolves with no
 setup. Lima's usual forwarding of guest ports to your Mac's `localhost` is
-switched off entirely, so every VM can serve on the same port (say, 8002)
-without a clash:
+switched off by default, and a VM port reaches `localhost` only while you
+run `lima-ai forward` (see [Everyday tasks](everyday.md)). Every VM can
+therefore serve on the same port (say, 8002) without a clash:
 
 ```mermaid
 flowchart LR
@@ -118,7 +119,7 @@ flowchart LR
 | Root, `sudo`, Docker, install anything | yes, inside its VM |
 | Read your projects | yes: `~/Developer` is mounted **read-only** at the same path |
 | Write to your Mac's files | only `~/Developer/backups/docker` (mounted at `/backups`) |
-| Expose ports on your Mac's `localhost` | no: no VM port is forwarded to your Mac |
+| Expose ports on your Mac's `localhost` | no, unless you run `lima-ai forward` on the Mac: it forwards the ports you name until you stop it |
 | Reach services on your Mac | yes: `host.lima.internal` reaches your Mac's `localhost`, like any Lima VM |
 | Use your SSH key | yes, through the forwarded `ssh-agent` while an SSH connection to the VM is open; the key file enters the VM only if you say yes when `new` offers to copy it |
 | Use AWS | yes, with the config and SSO token copied from your Mac when you say yes; refresh with `sync-claude` or `aws sso login --use-device-code` in the VM |

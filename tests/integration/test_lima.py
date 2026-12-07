@@ -13,6 +13,7 @@ import os
 import re
 import select
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -195,6 +196,33 @@ def test_clone_has_aws_tools_and_the_hosts_aws_config(lab):
     assert lab.vm(instance, "session-manager-plugin --version") == "1.2.896.0"
     assert lab.vm(instance, "stat -c '%a' ~/.aws ~/.aws/config") == "700\n600"
     assert lab.vm(instance, "cat ~/.aws/config") == "[profile limaaitest]\nregion = eu-west-1"
+
+
+def test_forward_serves_the_vm_on_localhost_until_interrupted(lab):
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "lima_ai", "forward", PROJECT, "a", f"{port}:8002"],
+        env=lab.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+    )  # fmt: skip
+    try:
+        body, deadline = None, time.monotonic() + 30
+        while body is None and time.monotonic() < deadline:
+            try:
+                with urllib.request.urlopen(f"http://localhost:{port}/", timeout=2) as response:
+                    body = response.read().decode().strip()
+            except OSError:
+                time.sleep(0.5)
+        assert body == "clone-a"
+        proc.send_signal(signal.SIGINT)
+        output, _ = proc.communicate(timeout=20)
+    finally:
+        proc.kill()
+    assert proc.returncode == 0, output
+    assert "Stopped forwarding." in output
+    with pytest.raises(OSError):
+        socket.create_connection(("127.0.0.1", port), timeout=2)
 
 
 def test_rm_deletes_the_vm(lab):

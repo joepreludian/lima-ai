@@ -27,27 +27,36 @@ class FakeRunner:
         self._rules: list[list] = []
 
     def on(
-        self, pattern: str, stdout: str = "", returncode: int = 0, stderr: str = "", times: int | None = None
+        self,
+        pattern: str,
+        stdout: str = "",
+        returncode: int = 0,
+        stderr: str = "",
+        times: int | None = None,
+        raises: BaseException | None = None,
     ) -> "FakeRunner":
         """Commands containing `pattern` get this result; later rules win.
 
-        A rule with `times` answers that many matching commands, then steps aside.
+        A rule with `times` answers that many matching commands, then steps aside. A rule with
+        `raises` raises it in place of returning, the way Ctrl-C interrupts a command that is running.
         """
-        self._rules.append([pattern, returncode, stdout, stderr, times])
+        self._rules.append([pattern, returncode, stdout, stderr, times, raises])
         return self
 
     def run(self, argv, input=None, check=True, interactive=False, step=None, cwd=None):
         argv = [str(arg) for arg in argv]
         call = Call(argv, input, interactive, cwd)
         self.calls.append(call)
-        returncode, stdout, stderr = 0, "", ""
+        returncode, stdout, stderr, raises = 0, "", "", None
         for rule in reversed(self._rules):
-            pattern, rule_rc, rule_out, rule_err, times = rule
+            pattern, rule_rc, rule_out, rule_err, times, rule_raises = rule
             if pattern in call.command and times != 0:
-                returncode, stdout, stderr = rule_rc, rule_out, rule_err
+                returncode, stdout, stderr, raises = rule_rc, rule_out, rule_err, rule_raises
                 if times is not None:
                     rule[4] = times - 1
                 break
+        if raises is not None:
+            raise raises
         if check and returncode != 0:
             raise_for_exit(step or Path(argv[0]).name, argv, returncode, stderr)
         return subprocess.CompletedProcess(argv, returncode, stdout, stderr)

@@ -10,6 +10,7 @@ from lima_ai.aws_config import find_aws_files
 from lima_ai.claude_config import offered_hooks, read_settings
 from lima_ai.config import Config, config_dir, load_config, save_hooks, save_setting
 from lima_ai.errors import LimaAiError
+from lima_ai.forward import split_args
 from lima_ai.render import render_template
 from lima_ai.runner import Runner
 
@@ -288,6 +289,19 @@ def sync_claude(app: App, project: str, workspace: str, aws: bool | None, hooks:
     app.require("rsync")
     aws = aws_wanted(app, aws)
     instance.sync_claude(app.workspace(project, workspace), aws=aws, hooks=hooks_wanted(app, hooks))
+
+
+@cli.command("forward")
+@click.argument("args", nargs=-1, required=True, metavar="[PROJECT WORKSPACE] PORT...")
+@pass_app
+def forward_command(app: App, args: tuple[str, ...]) -> None:
+    """Make VM ports reachable on this Mac's localhost until Ctrl-C.
+
+    PORT is 3000, or 8080:3000 for Mac port 8080 to VM port 3000; with only ports, pick the VM from a menu."""
+    project, workspace, ports = split_args(args)
+    app.require("ssh")
+    project, workspace = resolve_vm(app, "forward", project, workspace)
+    instance.forward(app.workspace(project, workspace), ports)
 
 
 @cli.command()

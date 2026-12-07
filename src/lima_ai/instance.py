@@ -1,5 +1,6 @@
 import json
 import shlex
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
@@ -11,6 +12,7 @@ from lima_ai.aws_config import push_aws_config
 from lima_ai.claude_config import push_claude_config
 from lima_ai.config import Config, save_ssh_keys, state_dir
 from lima_ai.errors import LimaAiError
+from lima_ai.forward import PortForward, ending_on_sigterm, port_in_use, ssh_argv
 from lima_ai.gitconfig import find_private_keys, push_git_config
 from lima_ai.limactl import Instance, Limactl, gib
 from lima_ai.naming import BASE_INSTANCE, project_dir, resolve
@@ -382,6 +384,32 @@ def sync_claude(ws: Workspace, aws: bool = False, hooks: tuple[str, ...] = ()) -
     push_info_script(ws)
     push_prompt(ws)
     ensure_instance_file(ws)
+
+
+def forward(ws: Workspace, ports: Sequence[PortForward]) -> None:
+    """Hold one ssh tunnel from this Mac's localhost to the VM until Ctrl-C.
+
+    Ctrl-C is how it is meant to end. ssh ending on its own (the VM stopped, the connection
+    dropped) is the failure, and ssh has already said why on the terminal.
+    """
+    instance = ws.running_instance()
+    for port in ports:
+        if port_in_use(port.mac):
+            raise LimaAiError(
+                "forward",
+                f"port {port.mac} is already in use on this Mac",
+                f"See what holds it: lsof -nP -iTCP:{port.mac} -sTCP:LISTEN",
+            )
+    lines = [f"Forwarding {ws.name} to this Mac. Press Ctrl-C to stop."]
+    lines += [f"  http://localhost:{port.mac}  ->  port {port.vm} in the VM" for port in ports]
+    note("\n".join(lines))
+    try:
+        with ending_on_sigterm():
+            ws.runner.run(ssh_argv(instance.ssh_config, ws.name, ports), interactive=True, check=False, step="forward")
+    except KeyboardInterrupt:
+        note("Stopped forwarding.")
+        return
+    raise LimaAiError("forward", f"the tunnel to {ws.name} closed")
 
 
 def open_shell(ws: Workspace) -> int:

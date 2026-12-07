@@ -31,6 +31,11 @@ VM, running `lima-ai-claude-setup` does the same.
 `dscacheutil -q host -a name lima-dev-myapp-feat-login.local`. The IP on
 the card the VM's shell prints (`lima-ai-info`) works as well.
 
+**`forward` says a port is already in use.** Another program on your Mac, or
+another `lima-ai forward`, is listening on it. Find it with
+`lsof -nP -iTCP:3000 -sTCP:LISTEN`, or use another Mac port:
+`lima-ai forward preludian/myapp feat-login 8080:3000`.
+
 **`aws` says the SSO token is expired or missing.** The VM holds a copy of
 the token your Mac had when the VM was created or last synced. Run
 `aws sso login` on the Mac and then `lima-ai sync-claude …`, or log in
