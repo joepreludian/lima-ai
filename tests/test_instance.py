@@ -526,7 +526,7 @@ def test_forward_outside_a_terminal_with_several_vms_running_shows_a_command_tha
 
 
 def test_forward_takes_over_sigterm_while_the_tunnel_runs(env, free_ports, monkeypatch):
-    """A `kill` of lima-ai must end ssh too, so the command has to hold the tunnel under ending_on_sigterm."""
+    """A `kill` of lima-ai must end ssh too, so the command has to hold the tunnel under ending_on_signals."""
     existing(env)
     before = signal.getsignal(signal.SIGTERM)
     during = []

@@ -8,7 +8,7 @@ from pathlib import Path
 import click
 import pytest
 
-from lima_ai.forward import PortForward, ending_on_sigterm, port_in_use, split_args, ssh_argv
+from lima_ai.forward import PortForward, ending_on_signals, port_in_use, split_args, ssh_argv
 from lima_ai.runner import Runner
 
 
@@ -98,25 +98,38 @@ def test_port_is_free_again_right_after_its_listener_stops():
         client.close()
 
 
-def test_sigterm_ends_the_child_the_runner_waits_for(tmp_path):
+@pytest.mark.parametrize("signum", [signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT])
+def test_a_signal_that_ends_lima_ai_ends_the_child_the_runner_waits_for(tmp_path, signum):
     pidfile = tmp_path / "pid"
 
     def refuse(signum, frame):
-        raise AssertionError("ending_on_sigterm did not take over SIGTERM")
+        raise AssertionError("the guard did not take over this signal")
 
     def kill_once_the_child_runs():
         while not (pidfile.exists() and pidfile.read_text().strip()):
             time.sleep(0.02)
-        os.kill(os.getpid(), signal.SIGTERM)
+        time.sleep(0.2)  # let the runner reach its wait: a signal before that would leave the child behind
+        os.kill(os.getpid(), signum)
 
-    before = signal.signal(signal.SIGTERM, refuse)  # so a missing handler fails this test, not the whole run
+    before = signal.signal(signum, refuse)  # so a missing handler fails this test, not the whole run
     try:
         threading.Thread(target=kill_once_the_child_runs, daemon=True).start()
-        with pytest.raises(SystemExit) as stop, ending_on_sigterm():
+        with pytest.raises(SystemExit) as stop, ending_on_signals():
             Runner().run(["sh", "-c", f'echo $$ > "{pidfile}"; exec sleep 30'], interactive=True, check=False)
-        assert stop.value.code == 143
+        assert stop.value.code == 128 + signum
         with pytest.raises(ProcessLookupError):
             os.kill(int(pidfile.read_text()), 0)
-        assert signal.getsignal(signal.SIGTERM) is refuse
+        assert signal.getsignal(signum) is refuse
     finally:
-        signal.signal(signal.SIGTERM, before)
+        signal.signal(signum, before)
+
+
+def test_a_signal_that_is_ignored_stays_ignored():
+    """`nohup lima-ai forward` asks to survive a hangup; the guard must not undo that."""
+    before = signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    try:
+        with ending_on_signals():
+            assert signal.getsignal(signal.SIGHUP) is signal.SIG_IGN
+        assert signal.getsignal(signal.SIGHUP) is signal.SIG_IGN
+    finally:
+        signal.signal(signal.SIGHUP, before)

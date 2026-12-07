@@ -15,7 +15,8 @@ from lima_ai.sync import ssh_host
 PORT_SHAPE = re.compile(r"\d+(?::\d+)?")
 MAX_PORT = 65535
 LOOPBACK = ("127.0.0.1", "::1")
-SIGTERM_EXIT = 128 + signal.SIGTERM
+# What ends lima-ai from outside: kill, a hangup, and quit (Ctrl-\\).
+ENDING_SIGNALS = (signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
 
 
 @dataclass(frozen=True)
@@ -94,17 +95,20 @@ def port_in_use(port: int) -> bool:
 
 
 @contextlib.contextmanager
-def ending_on_sigterm() -> Iterator[None]:
-    """While active, SIGTERM raises SystemExit, so subprocess.run kills the child it is waiting for.
+def ending_on_signals() -> Iterator[None]:
+    """While active, a signal that ends lima-ai raises SystemExit, so subprocess.run kills the child it waits for.
 
     Python's default is to die at once and leave the child (the ssh tunnel) running.
     """
 
     def stop(signum, frame):
-        raise SystemExit(SIGTERM_EXIT)
+        raise SystemExit(128 + signum)
 
-    previous = signal.signal(signal.SIGTERM, stop)
+    # A signal the caller ignores stays ignored: `nohup lima-ai forward` is meant to survive a hangup.
+    wanted = [signum for signum in ENDING_SIGNALS if signal.getsignal(signum) is not signal.SIG_IGN]
+    previous = {signum: signal.signal(signum, stop) for signum in wanted}
     try:
         yield
     finally:
-        signal.signal(signal.SIGTERM, previous)
+        for signum, handler in previous.items():
+            signal.signal(signum, handler)

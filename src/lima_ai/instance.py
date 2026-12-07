@@ -12,7 +12,7 @@ from lima_ai.aws_config import push_aws_config
 from lima_ai.claude_config import push_claude_config
 from lima_ai.config import Config, save_ssh_keys, state_dir
 from lima_ai.errors import LimaAiError
-from lima_ai.forward import PortForward, ending_on_sigterm, port_in_use, ssh_argv
+from lima_ai.forward import PortForward, ending_on_signals, port_in_use, ssh_argv
 from lima_ai.gitconfig import find_private_keys, push_git_config
 from lima_ai.limactl import Instance, Limactl, gib
 from lima_ai.naming import BASE_INSTANCE, project_dir, resolve
@@ -404,7 +404,7 @@ def forward(ws: Workspace, ports: Sequence[PortForward]) -> None:
     lines += [f"  http://localhost:{port.mac}  ->  port {port.vm} in the VM" for port in ports]
     note("\n".join(lines))
     try:
-        with ending_on_sigterm():
+        with ending_on_signals():
             ws.runner.run(ssh_argv(instance.ssh_config, ws.name, ports), interactive=True, check=False, step="forward")
     except KeyboardInterrupt:
         # The terminal has echoed ^C and stayed on that line.
