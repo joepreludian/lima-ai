@@ -447,7 +447,8 @@ def test_forward_holds_one_ssh_tunnel_until_ctrl_c(env, free_ports):
     assert f"Forwarding {INSTANCE} to this Mac. Press Ctrl-C to stop." in result.output
     assert "  http://localhost:3000  ->  port 3000 in the VM" in result.output
     assert "  http://localhost:8080  ->  port 5173 in the VM" in result.output
-    assert result.output.rstrip().endswith("Stopped forwarding.")
+    # A terminal echoes ^C and stays on that line, so the stop note brings its own newline.
+    assert result.output.endswith("port 5173 in the VM\n\nStopped forwarding.\n")
     assert "Aborted" not in result.output
 
 
@@ -513,6 +514,15 @@ def test_forward_usage_errors_run_nothing(env, args, message):
     assert result.exit_code == 2
     assert message in result.output
     assert not env.runner.calls
+
+
+def test_forward_outside_a_terminal_with_several_vms_running_shows_a_command_that_has_a_port(env, free_ports):
+    two_running(env)
+    result = env.invoke(["forward", "3000"], interactive=False)
+    assert result.exit_code == 1
+    assert "several workspace VMs are running:" in result.output
+    assert "name one: lima-ai forward PROJECT WORKSPACE PORT..." in result.output
+    assert not env.runner.find("ssh -F")
 
 
 def test_forward_takes_over_sigterm_while_the_tunnel_runs(env, free_ports, monkeypatch):

@@ -407,7 +407,8 @@ def forward(ws: Workspace, ports: Sequence[PortForward]) -> None:
         with ending_on_sigterm():
             ws.runner.run(ssh_argv(instance.ssh_config, ws.name, ports), interactive=True, check=False, step="forward")
     except KeyboardInterrupt:
-        note("Stopped forwarding.")
+        # The terminal has echoed ^C and stayed on that line.
+        note("\nStopped forwarding.")
         return
     raise LimaAiError("forward", f"the tunnel to {ws.name} closed")
 
@@ -444,7 +445,8 @@ def pick_vm(runner: Runner, interactive: bool, command: str = "shell", running: 
             note(f"{command}: {only.project} {only.workspace}")
             return only.project, only.workspace
         hint = "open one with: lima-ai shell" if command == "shell" else f"name one: lima-ai {command}"
-        tail = [*list_lines(lima), f"{hint} PROJECT WORKSPACE"]
+        usage = "PROJECT WORKSPACE PORT..." if command == "forward" else "PROJECT WORKSPACE"
+        tail = [*list_lines(lima), f"{hint} {usage}"]
         state = "running" if running else "stopped"
         raise LimaAiError(command, f"several workspace VMs are {state}:", stderr_tail="\n".join(tail))
     choice = menu.choose_vm(rows) if running else menu.choose_vm(rows, running=False)
