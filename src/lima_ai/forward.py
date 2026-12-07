@@ -66,11 +66,11 @@ def ssh_argv(ssh_config: Path, instance: str, ports: Sequence[PortForward]) -> l
     """One ssh that only forwards, on a connection of its own.
 
     Lima's ssh config shares one long-lived master connection (ControlMaster auto, ControlPersist
-    yes); a forward asked of it would stay open after this command ends. With no bind address, -L
-    listens on this Mac's loopback only.
+    yes); a forward asked of it would stay open after this command ends. With no bind address and
+    GatewayPorts=no, -L listens on this Mac's loopback only, whatever the config file says.
     """
     argv = ["ssh", "-F", str(ssh_config), "-N", "-a"]
-    for option in ("ControlMaster=no", "ControlPath=none", "ExitOnForwardFailure=yes"):
+    for option in ("ControlMaster=no", "ControlPath=none", "ExitOnForwardFailure=yes", "GatewayPorts=no"):
         argv += ["-o", option]
     for port in ports:
         argv += ["-L", f"{port.mac}:localhost:{port.vm}"]

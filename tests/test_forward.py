@@ -56,6 +56,7 @@ def test_ssh_argv_opens_its_own_connection_with_one_forward_per_port():
     assert ssh_argv(config, "dev-myapp-feat-a", [PortForward(3000, 3000), PortForward(8080, 5173)]) == [
         "ssh", "-F", str(config), "-N", "-a",
         "-o", "ControlMaster=no", "-o", "ControlPath=none", "-o", "ExitOnForwardFailure=yes",
+        "-o", "GatewayPorts=no",
         "-L", "3000:localhost:3000", "-L", "8080:localhost:5173",
         "lima-dev-myapp-feat-a",
     ]  # fmt: skip
