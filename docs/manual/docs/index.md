@@ -53,8 +53,8 @@ sequenceDiagram
 Each VM sits on a `vzNAT` network with its own IP and publishes
 `lima-<instance>.local` over mDNS (avahi), which your Mac resolves with no
 setup. Lima's usual forwarding of guest ports to your Mac's `localhost` is
-switched off by default, and a VM port reaches `localhost` only while you
-run `lima-ai forward` (see [Everyday tasks](everyday.md)). Every VM can
+switched off; a VM port reaches `localhost` only while you run
+`lima-ai forward` (see [Everyday tasks](everyday.md)). Every VM can
 therefore serve on the same port (say, 8002) without a clash:
 
 ```mermaid
