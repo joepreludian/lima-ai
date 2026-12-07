@@ -72,7 +72,9 @@ variant, and how to move data to and from the Mac's Docker.
   `lima-ai-info --fqdn`) instead of `localhost` or an IP address. When a dev
   server refuses the VM's name (Vite, Django and Rails check it), Claude
   tells you and suggests the change; it does not edit the project's
-  configuration unless you ask. The note exists only in the VM: it is never
+  configuration unless you ask. When an app has to be opened as `localhost`,
+  Claude tells you to run `lima-ai forward` on your Mac; it cannot run it from
+  the VM. The note exists only in the VM: it is never
   written to your Mac's `~/.claude` or into the project.
 - **Host hooks**, the ones you tick. A hook in `settings.json` is removed
   when its command runs a file under your home folder that the VM does not

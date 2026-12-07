@@ -96,4 +96,8 @@ echo "* This is an ${os_name} box. Install whatever you want; Claude may install
 echo "* Run \`cc\` for Claude Code with permissions skipped (claude --dangerously-skip-permissions)."
 echo "* Installed here: ${installed:-nothing from the base image yet}."
 echo "* rtk trims the command output Claude reads. See what it saved with \`rtk gain\`."
+# lima-ai is on the Mac, not in this VM. The names are quoted for the shell, so the
+# line can be pasted as it is even when the project path has a space in it.
+forward_names="$(printf '%q %q' "$LIMA_AI_PROJECT" "$LIMA_AI_WORKSPACE")"
+echo "* To open an app from this VM on your Mac's localhost, run this on your Mac (the host), not in this VM: \`lima-ai forward ${forward_names} 3000\`"
 echo "* Print this again with \`lima-ai-info\`."

@@ -208,6 +208,13 @@ def test_claude_setup_writes_the_vm_note(tmp_path):
     assert "Do not edit project configuration" in " ".join(note.split())
 
 
+def test_claude_setup_note_points_to_forward_for_localhost(tmp_path):
+    note = " ".join((run_claude_setup(tmp_path, "# mine\n") / "LIMA_AI.md").read_text().split())
+    assert "`lima-ai forward <project> <workspace> <port>` on their Mac" in note
+    assert "You cannot run it from inside this VM" in note
+    assert "OAuth" in note
+
+
 def test_claude_setup_references_the_note_from_claude_md(tmp_path):
     claude = run_claude_setup(tmp_path, "# mine\n")
     assert (claude / "CLAUDE.md").read_text() == "# mine\n@LIMA_AI.md\n"
@@ -439,6 +446,31 @@ def test_lima_ai_info_follows_the_card_with_tips(tmp_path):
     assert "* Installed here: " in tips
     assert "* rtk trims the command output Claude reads. See what it saved with `rtk gain`." in tips
     assert "* Print this again with `lima-ai-info`." in tips
+
+
+FORWARD_TIP = (
+    "* To open an app from this VM on your Mac's localhost, run this on your Mac (the host), "
+    "not in this VM: `lima-ai forward {names} 3000`"
+)
+
+
+def test_lima_ai_info_tip_gives_the_forward_command_to_run_on_the_host(tmp_path):
+    result = info_card(tmp_path)
+    assert result.returncode == 0, result.stderr
+    tips = result.stdout.split("+\n\n", 1)[1].splitlines()
+    assert tips[-2] == FORWARD_TIP.format(names="preludian/myapp feat-a")
+    assert tips[-1] == "* Print this again with `lima-ai-info`."
+
+
+def test_lima_ai_info_forward_tip_can_be_pasted_for_a_project_path_with_a_space(tmp_path):
+    home, env = guest_home(tmp_path)
+    (home / ".config/lima-ai/instance").write_text(
+        render_instance_file("my app/site", "feat-a", "work/myapp", "2026-11-01T14:03:22Z")
+    )
+    result = subprocess.run(["bash", "-c", guest_script("lima-ai-info")], env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    line = next(line for line in result.stdout.splitlines() if "lima-ai forward" in line)
+    assert shlex.split(line.split("`")[1]) == ["lima-ai", "forward", "my app/site", "feat-a", "3000"]
 
 
 def tools_card(tmp_path, on_path: dict[str, str] | None = None, in_home: dict[str, str] | None = None):
